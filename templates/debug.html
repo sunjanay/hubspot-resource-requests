@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Debug Dashboard</title>
+    <style>
+        body { font-family: Arial, sans-serif; margin: 20px; }
+        .status { padding: 10px; margin: 10px 0; border-radius: 4px; }
+        .success { background: #d4edda; color: #155724; border: 1px solid #c3e6cb; }
+        .error { background: #f8d7da; color: #721c24; border: 1px solid #f5c6cb; }
+        .loading { background: #fff3cd; color: #856404; border: 1px solid #ffeaa7; }
+        pre { background: #f8f9fa; padding: 10px; border-radius: 4px; overflow-x: auto; }
+    </style>
+</head>
+<body>
+    <h1>Dashboard Debug Page</h1>
+    
+    <div id="server-test" class="status loading">Testing server connection...</div>
+    <div id="api-test" class="status loading">Testing API endpoints...</div>
+    <div id="plotly-test" class="status loading">Testing Plotly library...</div>
+    
+    <h2>API Response:</h2>
+    <pre id="api-response">Loading...</pre>
+    
+    <h2>Console Errors:</h2>
+    <div id="console-errors"></div>
+    
+    <script>
+        const log = [];
+        const originalConsoleError = console.error;
+        console.error = function(...args) {
+            log.push('ERROR: ' + args.join(' '));
+            document.getElementById('console-errors').innerHTML = log.join('<br>');
+            originalConsoleError.apply(console, args);
+        };
+        
+        // Test 1: Server connection
+        fetch('/')
+            .then(response => {
+                if (response.ok) {
+                    document.getElementById('server-test').className = 'status success';
+                    document.getElementById('server-test').textContent = 'Server connection: OK';
+                } else {
+                    throw new Error('Server responded with status: ' + response.status);
+                }
+            })
+            .catch(error => {
+                document.getElementById('server-test').className = 'status error';
+                document.getElementById('server-test').textContent = 'Server connection failed: ' + error.message;
+            });
+        
+        // Test 2: API endpoints
+        fetch('/api/dashboard-data')
+            .then(response => response.json())
+            .then(data => {
+                document.getElementById('api-test').className = 'status success';
+                document.getElementById('api-test').textContent = 'API endpoints: OK';
+                document.getElementById('api-response').textContent = JSON.stringify(data, null, 2);
+            })
+            .catch(error => {
+                document.getElementById('api-test').className = 'status error';
+                document.getElementById('api-test').textContent = 'API failed: ' + error.message;
+                document.getElementById('api-response').textContent = 'Error: ' + error.message;
+            });
+        
+        // Test 3: Plotly library
+        const script = document.createElement('script');
+        script.src = 'https://cdn.plot.ly/plotly-latest.min.js';
+        script.onload = function() {
+            document.getElementById('plotly-test').className = 'status success';
+            document.getElementById('plotly-test').textContent = 'Plotly library: OK (version ' + Plotly.version + ')';
+        };
+        script.onerror = function() {
+            document.getElementById('plotly-test').className = 'status error';
+            document.getElementById('plotly-test').textContent = 'Plotly library: Failed to load';
+        };
+        document.head.appendChild(script);
+    </script>
+</body>
+</html>

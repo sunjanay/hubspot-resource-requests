@@ -1,0 +1,424 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>HubSpot Tickets Dashboard</title>
+    <script src="https://cdn.plot.ly/plotly-latest.min.js"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/tailwindcss/2.2.19/tailwind.min.css" rel="stylesheet">
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Century+Gothic:wght@400;700&display=swap');
+        
+        body {
+            font-family: 'Century Gothic', -apple-system, BlinkMacSystemFont, sans-serif;
+            background: linear-gradient(135deg, #1E5F99 0%, #2C3E50 100%);
+            min-height: 100vh;
+        }
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+            padding: 2rem;
+        }
+        .stat-card {
+            background: #FFFFFF;
+            border-radius: 12px;
+            padding: 24px;
+            text-align: center;
+            box-shadow: 0 4px 16px rgba(0, 0, 0, 0.1);
+            border: none;
+            position: relative;
+        }
+        .stat-card::before {
+            content: "★";
+            position: absolute;
+            top: 12px;
+            right: 12px;
+            color: #FFD700;
+            font-size: 16px;
+        }
+        .stat-card h3 {
+            color: #2C3E50;
+            font-size: 14px;
+            font-weight: 700;
+            margin-bottom: 8px;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+        .stat-card .number {
+            color: #1E5F99;
+            font-size: 36px;
+            font-weight: 700;
+        }
+        .chart-container {
+            background: #FFFFFF;
+            border-radius: 12px;
+            padding: 20px;
+            box-shadow: 0 4px 16px rgba(0, 0, 0, 0.1);
+            border: none;
+            min-height: 280px;
+            position: relative;
+        }
+        .chart-container::before {
+            content: "✦";
+            position: absolute;
+            top: 12px;
+            right: 12px;
+            color: #F39C12;
+            font-size: 14px;
+        }
+        .chart-title {
+            font-size: 14px;
+            font-weight: 700;
+            color: #2C3E50;
+            margin-bottom: 24px;
+            text-align: center;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+        .loading {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 200px;
+        }
+        .spinner {
+            border: 4px solid #f3f3f3;
+            border-top: 4px solid #667eea;
+            border-radius: 50%;
+            width: 40px;
+            height: 40px;
+            animation: spin 1s linear infinite;
+        }
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+        .error {
+            background: rgba(254, 226, 226, 0.9);
+            border: 1px solid #f87171;
+            color: #991b1b;
+            padding: 1rem;
+            border-radius: 12px;
+            text-align: center;
+        }
+        .header {
+            text-align: center;
+            margin-bottom: 3rem;
+            position: relative;
+        }
+        .header::before {
+            content: "✦ ★ ✦";
+            position: absolute;
+            top: -20px;
+            left: 50%;
+            transform: translateX(-50%);
+            color: #FFD700;
+            font-size: 18px;
+            letter-spacing: 8px;
+        }
+        .header h1 {
+            color: #FFFFFF;
+            font-size: 48px;
+            font-weight: 700;
+            margin-bottom: 8px;
+            text-shadow: 0 2px 4px rgba(0, 0, 0, 0.2);
+        }
+        .header p {
+            color: #D6E9F5;
+            font-size: 16px;
+            font-weight: 400;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <!-- Header -->
+        <div class="header">
+            <h1>HubSpot Dashboard</h1>
+            <p>Monitor your ticket requests</p>
+        </div>
+
+        <!-- Loading State -->
+        <div id="loading" class="loading">
+            <div class="spinner"></div>
+        </div>
+
+        <!-- Error State -->
+        <div id="error" class="error" style="display: none;">
+            <h3>Unable to load dashboard</h3>
+            <p id="error-message"></p>
+            <button onclick="loadDashboard()" style="margin-top: 1rem; padding: 0.5rem 1rem; background: #667eea; color: white; border: none; border-radius: 8px; cursor: pointer;">Try Again</button>
+        </div>
+
+        <!-- Dashboard Content -->
+        <div id="dashboard-content" style="display: none;">
+            <!-- Primary Stats Row: Pie Chart and Open Tickets -->
+            <div style="display: grid; grid-template-columns: 2fr 1fr; gap: 2rem; margin-bottom: 2rem;">
+                <div class="chart-container">
+                    <div class="chart-title">Ticket Status Overview</div>
+                    <div id="status-legend" style="display: flex; justify-content: center; gap: 20px; font-family: 'Century Gothic', sans-serif; font-size: 12px; margin-bottom: 16px;">
+                        <div style="display: flex; align-items: center; gap: 6px;">
+                            <div style="width: 12px; height: 12px; background-color: #1E5F99; border-radius: 2px;"></div>
+                            <span style="color: #2C3E50;">Closed</span>
+                        </div>
+                        <div style="display: flex; align-items: center; gap: 6px;">
+                            <div style="width: 12px; height: 12px; background-color: #F39C12; border-radius: 2px;"></div>
+                            <span style="color: #2C3E50;">Open</span>
+                        </div>
+                    </div>
+                    <div id="status-pie-chart" style="width: 100%; height: calc(100% - 5rem);"></div>
+                </div>
+                <div class="stat-card" style="display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center;">
+                    <!-- Title -->
+                    <h3 style="color: #2C3E50; font-size: 14px; font-weight: 700; margin-bottom: 16px; text-transform: uppercase; letter-spacing: 0.5px;">Open Tickets This Week</h3>
+                    
+                    <!-- Numbers Row -->
+                    <div style="display: flex; justify-content: center; align-items: flex-start; margin-bottom: 16px; gap: 32px;">
+                        <div style="text-align: center;">
+                            <div id="open-tickets" style="color: #1E5F99; font-size: 32px; font-weight: 700; margin-bottom: 4px;">0</div>
+                            <div style="color: #2C3E50; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px;">Open</div>
+                        </div>
+                        <div style="text-align: center;">
+                            <div id="new-tickets-week" style="color: #F39C12; font-size: 32px; font-weight: 700; margin-bottom: 4px;">0</div>
+                            <div style="color: #2C3E50; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px;">New</div>
+                        </div>
+                    </div>
+                    
+                    <!-- Wave Charts Row -->
+                    <div style="display: flex; justify-content: center; height: 40px; gap: 16px;">
+                        <div style="width: 80px;">
+                            <svg width="100%" height="40" viewBox="0 0 80 40">
+                                <path d="M0,25 Q8,15 16,25 T32,25 T48,25 T64,25 T80,25" 
+                                      stroke="#F39C12" stroke-width="2" fill="none" opacity="0.8"/>
+                                <path d="M0,30 Q8,20 16,30 T32,30 T48,30 T64,30 T80,30" 
+                                      stroke="#F39C12" stroke-width="1.5" fill="none" opacity="0.5"/>
+                            </svg>
+                        </div>
+                        <div style="width: 80px;">
+                            <svg width="100%" height="40" viewBox="0 0 80 40">
+                                <path d="M0,20 Q8,30 16,20 T32,20 T48,20 T64,20 T80,20" 
+                                      stroke="#1E5F99" stroke-width="2" fill="none" opacity="0.8"/>
+                                <path d="M0,25 Q8,35 16,25 T32,25 T48,25 T64,25 T80,25" 
+                                      stroke="#1E5F99" stroke-width="1.5" fill="none" opacity="0.5"/>
+                            </svg>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Workflow Analytics Header -->
+            <div style="text-align: center; margin-bottom: 2rem;">
+                <div style="color: white; font-size: 1.5rem; font-weight: 600; margin-bottom: 0.5rem;">Workflow Analytics</div>
+                <div style="color: #D6E9F5; opacity: 0.8;">Track ticket progress across different stages</div>
+            </div>
+
+            <!-- Counts and Charts Grid -->
+            <div style="display: grid; grid-template-columns: repeat(2, 1fr); gap: 2rem; margin-bottom: 2rem;">
+                <!-- Staffmark Count Card -->
+                <div class="stat-card" style="display: flex; flex-direction: column; align-items: center; justify-content: center;">
+                    <div style="width: 120px; height: 80px; margin-bottom: 12px; display: flex; align-items: center; justify-content: center; background: white; border-radius: 8px; padding: 8px;">
+                        <img src="{{ url_for('static', filename='images/Staffmark.png') }}" alt="Staffmark" style="max-width: 100%; max-height: 100%; object-fit: contain;" onerror="this.style.display='none'; this.parentElement.innerHTML='<div style=\'font-family: Arial, sans-serif; font-size: 14px; color: #666; text-align: center;\'>Staffmark Logo</div>'">
+                    </div>
+                    <h3>Staffmark Process</h3>
+                    <div id="staffmark-count" class="number">0</div>
+                </div>
+                
+                <!-- OSW Count Card -->
+                <div class="stat-card" style="display: flex; flex-direction: column; align-items: center; justify-content: center;">
+                    <div style="width: 120px; height: 80px; margin-bottom: 12px; display: flex; align-items: center; justify-content: center; background: white; border-radius: 8px; padding: 8px;">
+                        <img src="{{ url_for('static', filename='images/One-Simple-Wish.png') }}" alt="One Simple Wish" style="max-width: 100%; max-height: 100%; object-fit: contain;" onerror="this.style.display='none'; this.parentElement.innerHTML='<div style=\'font-family: Arial, sans-serif; font-size: 14px; color: #666; text-align: center;\'>OSW Logo</div>'">
+                    </div>
+                    <h3>OSW Process</h3>
+                    <div id="osw-count" class="number">0</div>
+                </div>
+            </div>
+            
+            <!-- Charts Grid -->
+            <div style="display: grid; grid-template-columns: repeat(2, 1fr); gap: 2rem;">
+                <!-- Resource Support Chart -->
+                <div class="chart-container">
+                    <div class="chart-title">Resource Support</div>
+                    <div id="resource-chart" style="width: 100%; height: calc(100% - 2.5rem);"></div>
+                </div>
+                
+                <!-- Service Provided Chart -->
+                <div class="chart-container" style="width: 100%; max-width: 100%; overflow: hidden;">
+                    <div class="chart-title">Services Provided</div>
+                    <div id="service-provided-chart" style="width: 100%; height: calc(100% - 2.5rem);"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let isLoading = false;
+
+        function showLoading() {
+            document.getElementById('loading').style.display = 'flex';
+            document.getElementById('error').style.display = 'none';
+            document.getElementById('dashboard-content').style.display = 'none';
+            isLoading = true;
+        }
+
+        function showError(message) {
+            document.getElementById('loading').style.display = 'none';
+            document.getElementById('error').style.display = 'block';
+            document.getElementById('error-message').textContent = message;
+            document.getElementById('dashboard-content').style.display = 'none';
+            isLoading = false;
+        }
+
+        function showDashboard() {
+            document.getElementById('loading').style.display = 'none';
+            document.getElementById('error').style.display = 'none';
+            document.getElementById('dashboard-content').style.display = 'block';
+            isLoading = false;
+        }
+
+        function updateStats(stats) {
+            document.getElementById('open-tickets').textContent = stats.open_tickets || 0;
+            document.getElementById('new-tickets-week').textContent = stats.new_tickets_this_week || 0;
+            document.getElementById('osw-count').textContent = stats.osw_count || 0;
+            document.getElementById('staffmark-count').textContent = stats.staffmark_count || 0;
+            
+            // Create pie chart for open vs closed
+            createStatusPieChart(stats);
+        }
+
+        function createStatusPieChart(stats) {
+            const openTickets = stats.open_tickets || 0;
+            const closedTickets = stats.closed_tickets || 0;
+            const total = openTickets + closedTickets;
+            const closedPercentage = total > 0 ? Math.round((closedTickets / total) * 100) : 0;
+            
+            const data = [{
+                values: [closedTickets, openTickets],
+                labels: ['Closed', 'Open'],
+                type: 'pie',
+                hole: 0.6,
+                marker: {
+                    colors: ['#1E5F99', '#F39C12'],
+                    line: {
+                        color: '#FFFFFF',
+                        width: 3
+                    }
+                },
+                textinfo: 'none',
+                hovertemplate: '<b>%{label}</b><br>Count: %{value}<br>Percentage: %{percent}<extra></extra>',
+                showlegend: false
+            }];
+
+            const layout = {
+                height: 220,
+                showlegend: false,
+                margin: { l: 20, r: 20, t: 10, b: 10 },
+                plot_bgcolor: 'rgba(0,0,0,0)',
+                paper_bgcolor: 'rgba(0,0,0,0)',
+                font: {
+                    family: 'Century Gothic, sans-serif'
+                },
+                annotations: [{
+                    text: closedPercentage + '%',
+                    x: 0.5, y: 0.5,
+                    font: {
+                        size: 28,
+                        color: '#1E5F99',
+                        family: 'Century Gothic, sans-serif',
+                        weight: 'bold'
+                    },
+                    showarrow: false
+                }]
+            };
+
+            try {
+                Plotly.newPlot('status-pie-chart', data, layout, {
+                    responsive: true,
+                    displayModeBar: false
+                });
+                
+                // Update static legend with percentages
+                updateStaticLegend(openTickets, closedTickets, total);
+                
+            } catch (e) {
+                console.error('Pie chart error:', e);
+                document.getElementById('status-pie-chart').innerHTML = 
+                    '<div style="display: flex; align-items: center; justify-content: center; height: 100%; color: #ef4444;">Chart error</div>';
+            }
+        }
+        
+        function updateStaticLegend(openTickets, closedTickets, total) {
+            const openPercentage = total > 0 ? Math.round((openTickets / total) * 100) : 0;
+            const closedPercentage = total > 0 ? Math.round((closedTickets / total) * 100) : 0;
+            
+            // Update the static legend text
+            const legendDiv = document.getElementById('status-legend');
+            if (legendDiv) {
+                legendDiv.innerHTML = `
+                    <div style="display: flex; align-items: center; gap: 6px;">
+                        <div style="width: 12px; height: 12px; background-color: #1E5F99; border-radius: 2px;"></div>
+                        <span style="color: #2C3E50;">Closed (${closedPercentage}%)</span>
+                    </div>
+                    <div style="display: flex; align-items: center; gap: 6px;">
+                        <div style="width: 12px; height: 12px; background-color: #F39C12; border-radius: 2px;"></div>
+                        <span style="color: #2C3E50;">Open (${openPercentage}%)</span>
+                    </div>
+                `;
+            }
+        }
+
+        function createChart(elementId, chartData) {
+            const element = document.getElementById(elementId);
+            
+            if (!chartData || chartData === "{}") {
+                element.innerHTML = '<div style="display: flex; align-items: center; justify-content: center; height: 100%; color: #9ca3af;">No data available</div>';
+                return;
+            }
+
+            try {
+                const data = JSON.parse(chartData);
+                Plotly.newPlot(elementId, data.data, data.layout, {
+                    responsive: true,
+                    displayModeBar: false
+                });
+            } catch (e) {
+                console.error('Chart error:', e);
+                element.innerHTML = '<div style="display: flex; align-items: center; justify-content: center; height: 100%; color: #ef4444;">Chart error</div>';
+            }
+        }
+
+        function loadDashboard() {
+            if (isLoading) return;
+            
+            showLoading();
+            
+            fetch('/api/dashboard-data')
+                .then(response => {
+                    if (!response.ok) {
+                        throw new Error(`Server error: ${response.status}`);
+                    }
+                    return response.json();
+                })
+                .then(data => {
+                    if (data.success) {
+                        updateStats(data.stats);
+                        createChart('resource-chart', data.charts.resource_support);
+                        createChart('service-provided-chart', data.charts.service_provided);
+                        showDashboard();
+                    } else {
+                        showError(data.error || 'Unknown error');
+                    }
+                })
+                .catch(error => {
+                    console.error('Load error:', error);
+                    showError('Cannot connect to server. Please check if the server is running.');
+                });
+        }
+
+        // Start loading when page loads
+        document.addEventListener('DOMContentLoaded', loadDashboard);
+        
+        // Auto-refresh every 2 minutes
+        setInterval(loadDashboard, 120000);
+    </script>
+</body>
+</html>
